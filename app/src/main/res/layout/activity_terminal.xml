@@ -270,12 +270,13 @@
                 android:text="CTRL" />
 
             <Button
-                android:id="@+id/keyAlt"
+                android:id="@+id/keyCtrlBackslash"
                 style="@style/Widget.LeuwiPanjang.KeyButton"
                 android:layout_width="wrap_content"
                 android:layout_height="32dp"
                 android:layout_marginEnd="4dp"
-                android:text="ALT" />
+                android:text="^\\"
+                android:textColor="@color/status_warning" />
 
             <Button
                 android:id="@+id/keyUp"
@@ -383,13 +384,12 @@
                 android:text="^D" />
 
             <Button
-                android:id="@+id/keyCtrlBackslash"
+                android:id="@+id/keyAlt"
                 style="@style/Widget.LeuwiPanjang.KeyButton"
                 android:layout_width="wrap_content"
                 android:layout_height="32dp"
                 android:layout_marginEnd="4dp"
-                android:text="^\\"
-                android:textColor="@color/status_warning" />
+                android:text="ALT" />
 
             <Button
                 android:id="@+id/keyCtrlZ"

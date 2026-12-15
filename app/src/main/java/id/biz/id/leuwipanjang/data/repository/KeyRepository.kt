@@ -7,6 +7,7 @@ import com.google.gson.reflect.TypeToken
 import id.biz.id.leuwipanjang.data.model.KeyType
 import id.biz.id.leuwipanjang.data.model.SshKey
 import id.biz.id.leuwipanjang.data.security.KeyGeneratorHelper
+import id.biz.id.leuwipanjang.data.security.OpenSshKeys
 
 class KeyRepository(context: Context) {
 
@@ -16,6 +17,7 @@ class KeyRepository(context: Context) {
     private val prefKey = "ssh_key_vault"
 
     init {
+        migrateEd25519Keys()
         // Automatically create a default Ed25519 identity key on first launch
         if (getAll().isEmpty()) {
             val defaultKey = KeyGeneratorHelper.generateKey(
@@ -55,6 +57,23 @@ class KeyRepository(context: Context) {
     fun delete(id: String) {
         val list = getAll().filterNot { it.id == id }
         persist(list)
+    }
+
+    /**
+     * Ed25519 keys made by earlier versions were stored as PKCS#8, which JSch rejects
+     * ("invalid privatekey"). Rewrite them in OpenSSH format: same key pair, so servers
+     * that already trust the public key keep working.
+     */
+    private fun migrateEd25519Keys() {
+        val list = getAll()
+        var changed = false
+        val migrated = list.map { key ->
+            val ed = OpenSshKeys.pkcs8Ed25519(key.privateKey) ?: return@map key
+            changed = true
+            val comment = key.publicKey.trim().split(Regex("\\s+")).getOrNull(2) ?: "leuwipanjang@android"
+            key.copy(privateKey = OpenSshKeys.ed25519PrivatePem(ed, comment))
+        }
+        if (changed) persist(migrated)
     }
 
     private fun persist(list: List<SshKey>) {

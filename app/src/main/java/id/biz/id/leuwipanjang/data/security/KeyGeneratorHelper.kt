@@ -7,7 +7,6 @@ import org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator
 import org.bouncycastle.crypto.params.Ed25519KeyGenerationParameters
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
-import org.bouncycastle.crypto.util.PrivateKeyInfoFactory
 import java.security.KeyPairGenerator
 import java.security.SecureRandom
 import java.security.interfaces.RSAPrivateKey
@@ -38,9 +37,8 @@ object KeyGeneratorHelper {
         val b64Pub = Base64.encodeToString(wireBytes, Base64.NO_WRAP)
         val openSshPublicKey = "ssh-ed25519 $b64Pub $comment"
 
-        // Convert private key to standard PKCS#8 PEM
-        val pkcs8Info = PrivateKeyInfoFactory.createPrivateKeyInfo(privateParams)
-        val pemPrivateKey = SshKeyUtils.toPem("PRIVATE KEY", pkcs8Info.encoded)
+        // OpenSSH's own format: JSch cannot read Bouncy Castle's PKCS#8 for Ed25519.
+        val pemPrivateKey = OpenSshKeys.ed25519PrivatePem(privateParams, comment)
 
         val fingerprint = SshKeyUtils.calculateFingerprint(wireBytes)
 
@@ -81,6 +79,20 @@ object KeyGeneratorHelper {
 
     fun parseImportedKey(alias: String, privateKeyPem: String, userPublicKey: String? = null): SshKey {
         val cleanPem = privateKeyPem.trim()
+        // An Ed25519 key in PKCS#8 form (e.g. from openssl genpkey): store it in OpenSSH
+        // format, which JSch can use, and work out its public key.
+        OpenSshKeys.pkcs8Ed25519(cleanPem)?.let { key ->
+            val comment = "leuwipanjang@android"
+            val wire = OpenSshKeys.ed25519Public(key)
+            return SshKey(
+                id = UUID.randomUUID().toString(),
+                alias = alias,
+                keyType = KeyType.ED25519,
+                publicKey = "ssh-ed25519 ${Base64.encodeToString(wire, Base64.NO_WRAP)} $comment",
+                privateKey = OpenSshKeys.ed25519PrivatePem(key, comment),
+                fingerprint = SshKeyUtils.calculateFingerprint(wire)
+            )
+        }
         val isEd25519 = cleanPem.contains("ed25519", ignoreCase = true)
         val keyType = if (isEd25519) KeyType.ED25519 else KeyType.RSA_2048
 

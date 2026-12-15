@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files LeuwiPanjang hands to other apps (Open with, Share) through its FileProvider. -->
+<paths>
+    <cache-path name="preview" path="preview/" />
+    <external-files-path name="downloads" path="Download/" />
+    <files-path name="downloads_internal" path="Download/" />
+</paths>

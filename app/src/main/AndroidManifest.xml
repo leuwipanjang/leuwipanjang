@@ -62,6 +62,45 @@
             android:theme="@style/Theme.LeuwiPanjang.Terminal"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Files on the server: browse, view, download -->
+        <activity
+            android:name=".ui.files.RemoteBrowserActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.files.PreviewActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:exported="false" />
+
+        <!-- Hands fetched files to other apps (Open with, Share) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Share menu target: sends files from other apps to a session's current folder -->
+        <activity
+            android:name=".ui.share.ShareToSessionActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.LeuwiPanjang.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <!-- Keeps open SSH sessions connected while the app is in the background -->
         <service
             android:name=".ssh.SshSessionService"

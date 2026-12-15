@@ -109,6 +109,20 @@
             android:src="@drawable/ic_paste"
             app:tint="@color/text_primary" />
 
+        <!-- File transfer menu: send files to / get files from the shell's folder -->
+        <ImageView
+            android:id="@+id/btnTransfer"
+            android:focusable="true"
+            android:foreground="@drawable/focus_ring"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/terminal_transfer"
+            android:padding="6dp"
+            android:src="@drawable/ic_swap_vert"
+            app:tint="@color/text_primary" />
+
         <!-- Snippets runner button -->
         <ImageView
             android:id="@+id/btnRunSnippet"
@@ -211,6 +225,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/terminal_copy" />
+
+        <Button
+            android:id="@+id/btnSelectionGet"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/terminal_get_file" />
 
         <Button
             android:id="@+id/btnSelectionDone"

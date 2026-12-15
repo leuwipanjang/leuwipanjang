@@ -12,4 +12,7 @@ interface SshConnectionListener {
      * repaints follow). A screen can hold back drawing until they are through.
      */
     fun onRedrawStarted() {}
+
+    /** The shell asked for a file with `lpget` or `lpview`. */
+    fun onFileRequest(request: FileRequest) {}
 }

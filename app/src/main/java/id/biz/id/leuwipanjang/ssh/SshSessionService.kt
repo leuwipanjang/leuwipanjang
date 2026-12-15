@@ -31,11 +31,15 @@ class SshSessionService : Service() {
         private const val NOTIFICATION_ID = 22
         private const val ACTION_DISCONNECT_ALL = "id.biz.id.leuwipanjang.action.DISCONNECT_ALL"
         private const val ACTION_REFRESH = "id.biz.id.leuwipanjang.action.REFRESH"
+        private const val ACTION_CANCEL_TRANSFERS = "id.biz.id.leuwipanjang.action.CANCEL_TRANSFERS"
 
         const val PREFS = "leuwipanjang_settings"
         const val PREF_WAKE_LOCK = "keep_cpu_awake"
 
         fun intent(context: Context) = Intent(context, SshSessionService::class.java)
+
+        /** For the Cancel button of transfer notifications (the service runs while sessions do). */
+        fun cancelTransfersIntent(context: Context) = intent(context).setAction(ACTION_CANCEL_TRANSFERS)
 
         /** Re-reads settings (e.g. the wake lock toggle) if the service is running. */
         fun refresh(context: Context) {
@@ -68,8 +72,12 @@ class SshSessionService : Service() {
                 0
             }
         )
-        if (intent?.action == ACTION_DISCONNECT_ALL) {
-            SessionRegistry.closeAll()
+        when (intent?.action) {
+            ACTION_DISCONNECT_ALL -> SessionRegistry.closeAll()
+            ACTION_CANCEL_TRANSFERS -> {
+                FileUploader.cancelAll()
+                FileDownloader.cancelAll()
+            }
         }
         update()
         // Sessions cannot survive the process dying, so there is nothing to restart.

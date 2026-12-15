@@ -1,6 +1,7 @@
 package id.biz.id.leuwipanjang.ui.terminal
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -39,7 +40,18 @@ import id.biz.id.leuwipanjang.data.repository.SnippetRepository
 import id.biz.id.leuwipanjang.databinding.ActivityTerminalBinding
 import id.biz.id.leuwipanjang.databinding.DialogFontSizeBinding
 import androidx.activity.result.contract.ActivityResultContracts
+import id.biz.id.leuwipanjang.ssh.FileDownloader
+import id.biz.id.leuwipanjang.ssh.FileRequest
+import id.biz.id.leuwipanjang.ssh.RemoteFiles
+import id.biz.id.leuwipanjang.ssh.RemoteFolder
 import id.biz.id.leuwipanjang.ssh.SessionRegistry
+import id.biz.id.leuwipanjang.ssh.Transfers
+import id.biz.id.leuwipanjang.ui.files.PreviewActivity
+import id.biz.id.leuwipanjang.ui.files.RemoteBrowserActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import id.biz.id.leuwipanjang.ssh.SshConnectionListener
 import id.biz.id.leuwipanjang.ssh.SshManager
 import id.biz.id.leuwipanjang.utils.AnsiParser
@@ -61,6 +73,9 @@ class TerminalActivity : AppCompatActivity(), SshConnectionListener {
 
         // One wheel event per this many text lines of finger travel.
         private const val TOUCH_LINES_PER_WHEEL = 1
+
+        /** `lpget a b c` prints one request per file: wait this long to take them together. */
+        private const val REQUEST_GATHER_MS = 300L
     }
 
     private lateinit var binding: ActivityTerminalBinding
@@ -91,6 +106,12 @@ class TerminalActivity : AppCompatActivity(), SshConnectionListener {
     // running without it; the notification is just hidden.
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private val pickFilesToUpload =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            val session = sshManager
+            if (uris.isNotEmpty() && session != null) UploadFlow(this, session).start(uris)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -168,6 +189,7 @@ class TerminalActivity : AppCompatActivity(), SshConnectionListener {
         binding.btnDisconnect.setOnClickListener { handleExit() }
         binding.btnRunSnippet.setOnClickListener { showSnippetRunnerDialog() }
         binding.btnPaste.setOnClickListener { pasteFromClipboard() }
+        binding.btnTransfer.setOnClickListener { showTransferMenu() }
         binding.btnToggleKeyboard.setOnClickListener { toggleKeyboard() }
         binding.btnFontSize.setOnClickListener { showFontSizeDialog() }
     }
@@ -798,6 +820,7 @@ class TerminalActivity : AppCompatActivity(), SshConnectionListener {
     private fun setupSelectionMode() {
         val overlay = binding.tvTerminalSelection
         binding.btnSelectionCopy.setOnClickListener { copySelection() }
+        binding.btnSelectionGet.setOnClickListener { getSelectedPaths() }
         binding.btnSelectionDone.setOnClickListener { exitSelectionMode() }
 
         overlay.customSelectionActionModeCallback = object : android.view.ActionMode.Callback {
@@ -1024,6 +1047,148 @@ class TerminalActivity : AppCompatActivity(), SshConnectionListener {
         lastPtyCols = 0
         lastPtyRows = 0
         binding.tvTerminalOutput.post { updateTerminalSize() }
+    }
+
+    private fun showTransferMenu() {
+        val menu = android.widget.PopupMenu(this, binding.btnTransfer)
+        menu.menu.add(0, 1, 0, R.string.transfer_send)
+        menu.menu.add(0, 2, 1, R.string.transfer_get)
+        menu.menu.add(0, 3, 2, R.string.transfer_shell_integration)
+        menu.setOnMenuItemClickListener { item ->
+            val session = sshManager
+            if (session?.isConnected != true) {
+                Toast.makeText(this, R.string.terminal_paste_not_connected, Toast.LENGTH_SHORT).show()
+                return@setOnMenuItemClickListener true
+            }
+            when (item.itemId) {
+                1 -> pickFilesForUpload()
+                2 -> startActivity(RemoteBrowserActivity.intent(this, session.host.id))
+                3 -> ShellIntegration(this, session).showSetup()
+            }
+            true
+        }
+        menu.show()
+    }
+
+    // ------------------------------------------------------------------ getting files
+
+    /** `lpget` / `lpview` requests arrive one per file; gather those printed together. */
+    private val pendingRequests = mutableListOf<FileRequest>()
+    private val flushRequests = Runnable {
+        val requests = pendingRequests.toList()
+        pendingRequests.clear()
+        if (requests.isEmpty()) return@Runnable
+        val viewOnly = requests.all { it.mode == FileRequest.Mode.VIEW }
+        getRemotePaths(requests.map { it.path }.distinct(), base = null, viewDirectly = viewOnly)
+    }
+
+    override fun onFileRequest(request: FileRequest) {
+        if (isFinishing) return
+        pendingRequests += request
+        binding.root.removeCallbacks(flushRequests)
+        binding.root.postDelayed(flushRequests, REQUEST_GATHER_MS)
+    }
+
+    /** "Get file" in selection mode: the selected text is a path (one per line). */
+    private fun getSelectedPaths() {
+        val overlay = binding.tvTerminalSelection
+        val start = minOf(overlay.selectionStart, overlay.selectionEnd)
+        val end = maxOf(overlay.selectionStart, overlay.selectionEnd)
+        val paths = if (start in 0 until end) {
+            overlay.text.substring(start, end).lines()
+                .map { it.trim().removeSurrounding("'").removeSurrounding("\"") }
+                .filter { it.isNotEmpty() }
+        } else {
+            emptyList()
+        }
+        if (paths.isEmpty()) {
+            Toast.makeText(this, R.string.terminal_nothing_selected, Toast.LENGTH_SHORT).show()
+            return
+        }
+        exitSelectionMode()
+        val session = sshManager ?: return
+        lifecycleScope.launch {
+            // Relative paths are taken from the shell's folder.
+            val base = session.cwd.dir ?: withContext(Dispatchers.IO) {
+                runCatching { RemoteFolder.probe(session).path }.getOrNull()
+            }
+            getRemotePaths(paths, base, viewDirectly = false)
+        }
+    }
+
+    /**
+     * Looks the paths up on the server, then asks what to do with them (download, view,
+     * show in the file browser). A single file asked for with `lpview` opens right away.
+     */
+    private fun getRemotePaths(paths: List<String>, base: String?, viewDirectly: Boolean) {
+        val session = sshManager?.takeIf { it.isConnected } ?: return
+        lifecycleScope.launch {
+            val found = mutableListOf<RemoteFiles.Entry>()
+            val missing = mutableListOf<String>()
+            val error = withContext(Dispatchers.IO) {
+                runCatching {
+                    val sftp = session.openSftp()
+                    try {
+                        for (p in paths) {
+                            val abs = RemoteFiles.absolute(sftp, p, base)
+                            runCatching { RemoteFiles.stat(sftp, abs) }
+                                .onSuccess { found += it }
+                                .onFailure { missing += p }
+                        }
+                    } finally {
+                        sftp.disconnect()
+                    }
+                }.exceptionOrNull()
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (error != null || found.isEmpty()) {
+                val reason = error?.let { Transfers.describe(it) } ?: getString(R.string.get_not_found, missing.joinToString())
+                Toast.makeText(this@TerminalActivity, reason, Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val single = found.singleOrNull()?.takeIf { !it.isDir }
+            if (viewDirectly && single != null && missing.isEmpty()) {
+                startActivity(PreviewActivity.intent(this@TerminalActivity, session.host.id, single.path, single.size))
+                return@launch
+            }
+            val lines = found.map { e ->
+                if (e.isDir) getString(R.string.get_folder_as_archive, e.name)
+                else "${e.name}  (${android.text.format.Formatter.formatShortFileSize(this@TerminalActivity, e.size)})"
+            } + missing.map { getString(R.string.get_missing, it) }
+            val dialog = AlertDialog.Builder(this@TerminalActivity)
+                .setTitle(R.string.get_title)
+                .setMessage(lines.joinToString("\n"))
+                .setPositiveButton(R.string.browser_download) { _, _ ->
+                    FileDownloader.start(this@TerminalActivity, session,
+                        found.map { FileDownloader.Item(it.path, it.name, it.isDir, it.size) })
+                }
+                .setNegativeButton(R.string.cancel, null)
+            if (single != null) {
+                dialog.setNeutralButton(R.string.browser_view) { _, _ ->
+                    startActivity(PreviewActivity.intent(this@TerminalActivity, session.host.id, single.path, single.size))
+                }
+            } else {
+                dialog.setNeutralButton(R.string.get_show_folder) { _, _ ->
+                    val first = found.first()
+                    val folder = if (first.isDir) first.path else Transfers.parentOf(first.path)
+                    startActivity(RemoteBrowserActivity.intent(this@TerminalActivity, session.host.id, folder))
+                }
+            }
+            dialog.show()
+        }
+    }
+
+    private fun pickFilesForUpload() {
+        if (sshManager?.isConnected != true) {
+            Toast.makeText(this, R.string.terminal_paste_not_connected, Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            pickFilesToUpload.launch(arrayOf("*/*"))
+        } catch (e: ActivityNotFoundException) {
+            // Some Android TV builds have no file picker.
+            Toast.makeText(this, e.message ?: e.toString(), Toast.LENGTH_SHORT).show()
+        }
     }
 
     /**

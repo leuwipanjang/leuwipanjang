@@ -110,4 +110,102 @@
     <string name="about_description" formatted="false">Lightweight, secure SSH client and terminal for Android, built with 100% native Kotlin, JSch 0.2+, and Bouncy Castle.</string>
     <string name="tv_terminal_start_hint">Press OK to open the keyboard. Press Back to reach the key bar.</string>
     <string name="tv_terminal_keybar_hint">Use the D-pad to pick a key. Press Back again to exit.</string>
+
+    <!-- Upload files into the session's current folder -->
+    <string name="terminal_transfer">Transfer files</string>
+    <string name="transfer_send">Send files to the server</string>
+    <string name="transfer_get">Get files from the server</string>
+    <string name="transfer_shell_integration">Shell integration (lpget, lpview)…</string>
+    <string name="terminal_get_file">Get file</string>
+    <string name="back">Back</string>
+    <string name="upload_finding_folder">Finding the shell\'s current folder…</string>
+    <plurals name="upload_title">
+        <item quantity="one">Upload %d file</item>
+        <item quantity="other">Upload %d files</item>
+    </plurals>
+    <string name="upload_more_files">…and %d more</string>
+    <string name="upload_folder_hint">To folder on the server</string>
+    <string name="upload_action">Upload</string>
+    <string name="upload_continue">Continue</string>
+    <string name="upload_source_prompt">The folder the shell reported at its last prompt.</string>
+    <string name="upload_source_process">The folder of the shell (or the program running in it).</string>
+    <string name="upload_source_home">The shell\'s folder could not be found, so this is the home folder. Change it if needed.</string>
+    <string name="transfer_channel_name">File transfers</string>
+    <string name="upload_progress_title_one">Uploading %s</string>
+    <string name="upload_progress_title_many">Uploading %1$d of %2$d: %3$s</string>
+    <plurals name="upload_done">
+        <item quantity="one">Uploaded %1$d file to %2$s</item>
+        <item quantity="other">Uploaded %1$d files to %2$s</item>
+    </plurals>
+    <string name="upload_failed_count">%1$d of %2$d files not uploaded</string>
+    <string name="upload_cancelled">Upload cancelled</string>
+    <string name="upload_hook_title">Shell integration</string>
+    <string name="upload_hook_offer">Add a few lines to ~/.bashrc on this server? Then:\n\n• uploads go straight into the folder you\'re working in\n• lpget FILE… downloads files to this phone\n• lpview FILE opens a file here to look at\n\nNothing else is changed.</string>
+    <string name="upload_hook_add">Add to ~/.bashrc</string>
+    <string name="upload_hook_no">No</string>
+    <string name="upload_hook_added">Added. Open a new shell or run: source ~/.bashrc</string>
+    <string name="upload_hook_failed">Could not change ~/.bashrc: %s</string>
+    <string name="upload_hook_hint">Add these lines to %s on the server yourself, then open a new shell. Uploads then go to the folder you\'re in, and lpget FILE / lpview FILE fetch or show files on this phone:</string>
+    <string name="upload_hook_reload">~/.bashrc is set up, but this shell started before that. Run: source ~/.bashrc</string>
+
+    <string name="shell_integration_installed">Already in ~/.bashrc on this server. If a shell started before it was added, run: source ~/.bashrc</string>
+
+    <!-- Getting files from the server -->
+    <string name="get_title">Get from the server</string>
+    <string name="get_not_found">Not found: %s</string>
+    <string name="get_folder_as_archive">%s/  (folder, as .tar.gz)</string>
+    <string name="get_missing">%s: not found</string>
+    <string name="get_show_folder">Show folder</string>
+    <string name="browser_up">Parent folder</string>
+    <string name="browser_show_hidden">Show hidden files</string>
+    <string name="browser_hide_hidden">Hide hidden files</string>
+    <string name="browser_refresh">Refresh</string>
+    <string name="browser_download">Download</string>
+    <string name="browser_view">View</string>
+    <string name="browser_folder">Folder</string>
+    <string name="browser_empty">This folder is empty</string>
+    <string name="browser_cannot_open">Cannot open this folder: %s</string>
+    <string name="browser_large_preview">This file is %s. Viewing it fetches the whole file first.</string>
+    <plurals name="browser_selected">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="browser_downloading">
+        <item quantity="one">Downloading %1$d item to %2$s</item>
+        <item quantity="other">Downloading %1$d items to %2$s</item>
+    </plurals>
+    <string name="download_progress_title_one">Downloading %s</string>
+    <string name="download_progress_title_many">Downloading %1$d of %2$d: %3$s</string>
+    <string name="download_cancelled">Download cancelled</string>
+    <plurals name="download_done">
+        <item quantity="one">Downloaded %d file</item>
+        <item quantity="other">Downloaded %d files</item>
+    </plurals>
+    <string name="download_failed_count">%1$d of %2$d not downloaded</string>
+    <string name="file_share">Share</string>
+    <string name="file_open_with">Open with</string>
+
+    <!-- Viewing a file from the server -->
+    <string name="preview_show_source">Show source</string>
+    <string name="preview_show_rendered">Show formatted</string>
+    <string name="preview_save">Save to Downloads</string>
+    <string name="preview_fetching">Fetching…</string>
+    <string name="preview_fetching_progress">Fetching… %1$s of %2$s</string>
+    <string name="preview_failed">Could not fetch the file: %s</string>
+    <string name="preview_unsupported">This kind of file can\'t be shown here. Open it with another app, or save it.</string>
+    <string name="preview_cannot_show">Could not show this file (%s). Open it with another app, or save it.</string>
+    <string name="preview_bad_image">not a readable image</string>
+    <string name="preview_text_cut">Long file: only the beginning is shown. Save it to see all of it.</string>
+    <string name="preview_page">%1$d / %2$d</string>
+    <string name="preview_saved">Saved %1$s to %2$s</string>
+    <string name="preview_save_failed">Could not save: %s</string>
+    <string name="preview_no_app">No app can open this file</string>
+
+    <!-- Share from other apps -->
+    <string name="share_pick_session">Upload to which session?</string>
+    <string name="share_session_active">connected</string>
+    <string name="share_no_files">Only files can be sent to a session</string>
+    <string name="share_no_hosts">Add a host first</string>
+    <string name="share_connecting">Connecting to %s…</string>
+    <string name="share_connect_failed">Could not connect: %s</string>
 </resources>

@@ -29,6 +29,28 @@
         <item name="android:navigationBarColor">@color/surface_dark</item>
     </style>
 
+    <!-- No window of its own: only shows a dialog (share target) -->
+    <style name="Theme.LeuwiPanjang.Translucent" parent="Theme.LeuwiPanjang">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Icon button in a screen's top bar (file browser, preview) -->
+    <style name="Widget.LeuwiPanjang.BarIcon" parent="">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:padding">8dp</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:focusable">true</item>
+        <item name="android:foreground">@drawable/focus_ring</item>
+        <item name="tint">@color/bar_icon_tint</item>
+    </style>
+
     <!-- Custom Card Style -->
     <style name="Widget.LeuwiPanjang.Card" parent="Widget.Material3.CardView.Filled">
         <item name="cardBackgroundColor">@color/surface_card</item>

@@ -131,6 +131,9 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
 
+    // Markdown rendering in the file preview
+    implementation("io.noties.markwon:core:4.6.2")
+
     // JSON serialization
     implementation("com.google.code.gson:gson:2.11.0")
 

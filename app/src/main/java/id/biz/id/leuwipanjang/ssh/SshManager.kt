@@ -1,5 +1,7 @@
 package id.biz.id.leuwipanjang.ssh
 
+import com.jcraft.jsch.ChannelExec
+import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.ChannelShell
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
@@ -12,6 +14,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -41,6 +45,7 @@ class SshManager(
     private val closed = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private var jsch: JSch? = null
+    @Volatile
     private var session: Session? = null
     private var channel: ChannelShell? = null
     private var inputStream: InputStream? = null
@@ -57,6 +62,17 @@ class SshManager(
 
     /** True once the session has ended (failed, dropped or disconnected); it cannot be reused. */
     val isClosed: Boolean get() = closed.get()
+
+    /** The folder the shell last reported (OSC 7), seen even while no screen is attached. */
+    val cwd = CwdTracker()
+
+    /**
+     * `lpget` / `lpview` requests, passed to the attached screen (dropped while none is: a
+     * request is a reaction to a command the user just typed there).
+     */
+    private val fileRequests = FileRequestScanner { request ->
+        scope.launch { onMain { it.onFileRequest(request) } }
+    }
 
     /**
      * Makes [l] the receiver of further callbacks and returns the output produced so far,
@@ -213,6 +229,8 @@ class SshManager(
                         chars.clear()
                         if (text.isEmpty()) continue
                         watchForReattach(text)
+                        cwd.feed(text)
+                        fileRequests.feed(text)
                         // Record and pick the receiver atomically with attach(), so a screen
                         // attaching now gets each chunk exactly once (replay or callback).
                         val target = synchronized(lock) {
@@ -346,6 +364,84 @@ class SshManager(
         }
     }
 
+    class ExecResult(val exitStatus: Int, val output: String, val error: String)
+
+    /**
+     * Runs [command] on the server in its own channel of this connection, next to the shell
+     * (no new login, no terminal). [input] is sent as its stdin. Blocks: call off the main thread.
+     */
+    fun exec(command: String, input: ByteArray? = null, timeoutMs: Long = EXEC_TIMEOUT_MS): ExecResult {
+        val sess = session?.takeIf { isConnected && it.isConnected } ?: throw IOException("Not connected")
+        val ch = sess.openChannel("exec") as ChannelExec
+        try {
+            ch.setCommand(command)
+            val err = ByteArrayOutputStream()
+            ch.setErrStream(err, true)
+            val stdout = ch.inputStream
+            val stdin = ch.outputStream
+            ch.connect(CHANNEL_CONNECT_TIMEOUT_MS)
+            if (input != null) stdin.write(input)
+            stdin.close() // end of input
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (true) {
+                while (stdout.available() > 0) {
+                    val n = stdout.read(buffer)
+                    if (n < 0) break
+                    if (out.size() < MAX_EXEC_OUTPUT) out.write(buffer, 0, n)
+                }
+                if (ch.isClosed && stdout.available() <= 0) break
+                if (System.currentTimeMillis() > deadline) throw IOException("Timed out: $command")
+                Thread.sleep(EXEC_POLL_MS)
+            }
+            return ExecResult(
+                ch.exitStatus,
+                String(out.toByteArray(), Charsets.UTF_8),
+                String(err.toByteArray(), Charsets.UTF_8)
+            )
+        } finally {
+            ch.disconnect()
+        }
+    }
+
+    /**
+     * Like [exec], but hands stdout to [consume] as it arrives, for output too large to hold
+     * (e.g. a tar stream). If [consume] throws, the command is abandoned. The result has no
+     * output, only the exit status and stderr. Blocks: call off the main thread.
+     */
+    fun execStreaming(command: String, consume: (InputStream) -> Unit): ExecResult {
+        val sess = session?.takeIf { isConnected && it.isConnected } ?: throw IOException("Not connected")
+        val ch = sess.openChannel("exec") as ChannelExec
+        try {
+            ch.setCommand(command)
+            val err = ByteArrayOutputStream()
+            ch.setErrStream(err, true)
+            val stdout = ch.inputStream
+            val stdin = ch.outputStream
+            ch.connect(CHANNEL_CONNECT_TIMEOUT_MS)
+            stdin.close()
+            consume(stdout)
+            // stdout ended; the exit status follows right after.
+            val deadline = System.currentTimeMillis() + EXIT_STATUS_WAIT_MS
+            while (!ch.isClosed && System.currentTimeMillis() < deadline) Thread.sleep(EXEC_POLL_MS)
+            return ExecResult(ch.exitStatus, "", String(err.toByteArray(), Charsets.UTF_8))
+        } finally {
+            ch.disconnect()
+        }
+    }
+
+    /**
+     * Opens an SFTP channel on this connection, for file transfers alongside the shell.
+     * The caller disconnects it when done. Blocks: call off the main thread.
+     */
+    fun openSftp(): ChannelSftp {
+        val sess = session?.takeIf { isConnected && it.isConnected } ?: throw IOException("Not connected")
+        val ch = sess.openChannel("sftp") as ChannelSftp
+        ch.connect(CHANNEL_CONNECT_TIMEOUT_MS)
+        return ch
+    }
+
     fun disconnect() {
         isConnected = false
         if (readerJob == null) {
@@ -388,6 +484,12 @@ class SshManager(
         /** Never repaint automatically more often than this. */
         private const val AUTO_REDRAW_MIN_GAP_MS = 10_000L
         private const val REATTACH_REDRAW_DELAY_MS = 400L
+
+        private const val CHANNEL_CONNECT_TIMEOUT_MS = 15_000
+        private const val EXEC_TIMEOUT_MS = 20_000L
+        private const val EXEC_POLL_MS = 30L
+        private const val EXIT_STATUS_WAIT_MS = 5_000L
+        private const val MAX_EXEC_OUTPUT = 64 * 1024
 
         /** Gap between the two size changes of [forceRedraw], so each gets its own SIGWINCH. */
         private const val REDRAW_NUDGE_MS = 150L

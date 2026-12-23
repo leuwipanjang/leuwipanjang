@@ -276,6 +276,10 @@ class TerminalActivity : AppCompatActivity(), SshConnectionListener {
             sendSpecialKey("\u001B[6~")
         }
 
+        // Home / End; with CTRL or ALT on first: Ctrl+Home / Ctrl+End and so on
+        binding.keyHome.setOnClickListener { sendCursorKey('H') }
+        binding.keyEnd.setOnClickListener { sendCursorKey('F') }
+
         // Symbols
         binding.keyPipe.setOnClickListener { sendSpecialKey("|") }
         binding.keySlash.setOnClickListener { sendSpecialKey("/") }
@@ -288,6 +292,25 @@ class TerminalActivity : AppCompatActivity(), SshConnectionListener {
         binding.keyCtrlD.setOnClickListener { sendSpecialKey("\u0004") } // EOF (^D)
         binding.keyCtrlBackslash.setOnClickListener { sendSpecialKey("\u001C") } // SIGQUIT (^\ / Ctrl+\)
         binding.keyCtrlZ.setOnClickListener { sendSpecialKey("\u001A") } // SIGTSTP (^Z / Ctrl+Z)
+    }
+
+    /** A cursor key from the accessory bar, with the CTRL/ALT toggles applied (and released). */
+    private fun sendCursorKey(final: Char) {
+        val keys = TerminalInputView.cursorKey(
+            final,
+            ansiParser.isApplicationCursorKeysActive,
+            alt = isAltActive,
+            ctrl = isCtrlActive,
+        )
+        if (isCtrlActive) {
+            isCtrlActive = false
+            updateModifierButtonState(binding.keyCtrl, false)
+        }
+        if (isAltActive) {
+            isAltActive = false
+            updateModifierButtonState(binding.keyAlt, false)
+        }
+        sendSpecialKey(keys)
     }
 
     private fun updateModifierButtonState(button: View, isActive: Boolean) {
@@ -405,6 +428,7 @@ class TerminalActivity : AppCompatActivity(), SshConnectionListener {
         binding.etTerminalInput.getArrowKey = { direction ->
             if (ansiParser.isApplicationCursorKeysActive) "\u001BO$direction" else "\u001B[$direction"
         }
+        binding.etTerminalInput.isApplicationCursorKeys = { ansiParser.isApplicationCursorKeysActive }
     }
 
     private fun toggleKeyboard() {

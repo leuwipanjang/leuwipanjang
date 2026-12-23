@@ -22,6 +22,9 @@ class TerminalInputView @JvmOverloads constructor(
     // Called by TerminalActivity to get arrow keys in correct mode
     var getArrowKey: ((direction: Char) -> String)? = null
 
+    // Whether the program asked for application cursor keys (DECCKM), for Home/End
+    var isApplicationCursorKeys: (() -> Boolean)? = null
+
     // D-pad center / OK on a TV remote (opens the on-screen keyboard)
     var onCenterPressed: (() -> Unit)? = null
 
@@ -41,6 +44,27 @@ class TerminalInputView @JvmOverloads constructor(
             '?' -> '\u007F'
             '@', ' ' -> '\u0000'
             else -> null
+        }
+
+        /**
+         * xterm's sequence for a cursor key ([final] is A–D for the arrows, H for Home,
+         * F for End). Unmodified it is `ESC [ X`, or `ESC O X` when the program turned on
+         * application cursor keys; with Shift/Alt/Ctrl it is `ESC [ 1 ; m X`, which is what
+         * Ctrl+End (`ESC [ 1 ; 5 F`) and friends look like to vim, nano, less and readline.
+         */
+        fun cursorKey(
+            final: Char,
+            applicationMode: Boolean,
+            shift: Boolean = false,
+            alt: Boolean = false,
+            ctrl: Boolean = false,
+        ): String {
+            val modifier = 1 + (if (shift) 1 else 0) + (if (alt) 2 else 0) + (if (ctrl) 4 else 0)
+            return when {
+                modifier > 1 -> "\u001B[1;$modifier$final"
+                applicationMode -> "\u001BO$final"
+                else -> "\u001B[$final"
+            }
         }
     }
 
@@ -199,6 +223,10 @@ class TerminalInputView @JvmOverloads constructor(
                         onCommitTextInput?.invoke(getArrowKey?.invoke('D') ?: "\u001B[D")
                         return true
                     }
+                    KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END -> {
+                        onCommitTextInput?.invoke(homeEnd(event.keyCode == KeyEvent.KEYCODE_MOVE_HOME, event))
+                        return true
+                    }
                     KeyEvent.KEYCODE_PAGE_UP -> {
                         onCommitTextInput?.invoke("\u001B[5~")
                         return true
@@ -224,7 +252,9 @@ class TerminalInputView @JvmOverloads constructor(
                     KeyEvent.KEYCODE_DPAD_RIGHT,
                     KeyEvent.KEYCODE_DPAD_LEFT,
                     KeyEvent.KEYCODE_PAGE_UP,
-                    KeyEvent.KEYCODE_PAGE_DOWN -> return true
+                    KeyEvent.KEYCODE_PAGE_DOWN,
+                    KeyEvent.KEYCODE_MOVE_HOME,
+                    KeyEvent.KEYCODE_MOVE_END -> return true
                 }
             }
             return super.sendKeyEvent(event)
@@ -249,6 +279,15 @@ class TerminalInputView @JvmOverloads constructor(
         override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
         override fun getSelectedText(flags: Int): CharSequence? = null
     }
+
+    /** Home or End from a keyboard, with its Shift/Alt/Ctrl. */
+    private fun homeEnd(home: Boolean, event: KeyEvent): String = cursorKey(
+        if (home) 'H' else 'F',
+        isApplicationCursorKeys?.invoke() == true,
+        shift = event.isShiftPressed,
+        alt = event.isAltPressed,
+        ctrl = event.isCtrlPressed,
+    )
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
@@ -289,12 +328,8 @@ class TerminalInputView @JvmOverloads constructor(
         }
 
         when (keyCode) {
-            KeyEvent.KEYCODE_MOVE_HOME -> {
-                onCommitTextInput?.invoke("\u001B[H")
-                return true
-            }
-            KeyEvent.KEYCODE_MOVE_END -> {
-                onCommitTextInput?.invoke("\u001B[F")
+            KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END -> {
+                onCommitTextInput?.invoke(homeEnd(keyCode == KeyEvent.KEYCODE_MOVE_HOME, event))
                 return true
             }
             KeyEvent.KEYCODE_FORWARD_DEL -> {
